@@ -31,9 +31,10 @@ class VectorDatabase:
 
     def add_documents(self, documents: List[str], metadatas: List[Dict[str, Any]], ids: List[str]):
         """添加文档到数据库"""
-        assert len(documents) == len(metadatas) == len(ids), (
-            f"Length mismatch: documents={len(documents)}, metadatas={len(metadatas)}, ids={len(ids)}"
-        )
+        if not (len(documents) == len(metadatas) == len(ids)):
+            raise ValueError(
+                f"Length mismatch: documents={len(documents)}, metadatas={len(metadatas)}, ids={len(ids)}"
+            )
         # 生成嵌入向量
         embeddings = self.embedding_model.encode(documents)
 

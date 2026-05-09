@@ -25,6 +25,7 @@ def test_add_documents():
             db.add_documents(documents, metadatas, ids)
 
             # 验证添加成功
+            assert db.get_collection_count() == 2
             results = db.search("测试文本", n_results=2)
             assert len(results) == 2
             assert any("测试文本" in r["content"] for r in results)
