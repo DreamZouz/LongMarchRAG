@@ -1,4 +1,3 @@
-from typing import Optional
 from config.settings import LLM_PROVIDER, LLM_API_KEY, LLM_MODEL
 
 
