@@ -142,31 +142,73 @@ class QuizWidget(QWidget):
         metadatas = all_docs["metadatas"]
 
         doc_meta_pairs = list(zip(documents, metadatas))
+
+        quiz_type = self.type_combo.currentText()
+        if quiz_type == "按阶段测验":
+            stages = list({m.get("stage", "") for m in metadatas if m.get("stage")})
+            if stages:
+                selected_stage = random.choice(stages)
+                doc_meta_pairs = [(d, m) for d, m in doc_meta_pairs if m.get("stage") == selected_stage]
+        elif quiz_type == "按主题测验":
+            topics = list({m.get("topic", "") for m in metadatas if m.get("topic")})
+            if topics:
+                selected_topic = random.choice(topics)
+                doc_meta_pairs = [(d, m) for d, m in doc_meta_pairs if m.get("topic") == selected_topic]
+
         random.shuffle(doc_meta_pairs)
+
+        # Collect all unique stages and topics from the full dataset for generating wrong options
+        all_stages = list({m.get("stage", "") for m in metadatas if m.get("stage")})
+        all_topics = list({m.get("topic", "") for m in metadatas if m.get("topic")})
 
         questions = []
         for doc, meta in doc_meta_pairs[:count]:
-            question = self._create_question(doc, meta)
+            question = self._create_question(doc, meta, all_stages, all_topics)
             if question:
                 questions.append(question)
 
         return questions
 
-    def _create_question(self, document, metadata):
+    def _create_question(self, document, metadata, all_stages, all_topics):
         """从文档创建题目"""
         content = document[:200]
 
-        question_text = f"根据以下内容回答问题：\n{content}\n\n这段内容主要描述了什么？"
+        stage = metadata.get("stage", "")
+        topic = metadata.get("topic", "")
 
-        options = [
-            "长征准备阶段的决策过程",
-            "长征中的重要战役",
-            "长征中的会议和决议",
-            "长征中的会师事件"
-        ]
+        # Determine question type based on available metadata
+        if stage and stage != "未分类":
+            question_text = f"根据以下内容回答问题：\n{content}\n\n这段内容属于长征的哪个阶段？"
+            correct_option = stage
+            wrong_pool = [s for s in all_stages if s != stage]
+        elif topic and topic != "其他":
+            question_text = f"根据以下内容回答问题：\n{content}\n\n这段内容的主题是什么？"
+            correct_option = topic
+            wrong_pool = [t for t in all_topics if t != topic]
+        else:
+            # Fallback: use header/sub_header
+            question_text = f"根据以下内容回答问题：\n{content}\n\n这段内容主要描述了什么？"
+            correct_option = metadata.get("sub_header", "") or metadata.get("header", "未知")
+            wrong_pool = []
 
-        correct_answer = 0
+        # Build options: 1 correct + 3 wrong
+        # Prefer metadata-sourced wrong options; pad with generic ones if needed
+        generic_stages = ["长征准备阶段", "长征失利阶段", "长征转折阶段",
+                          "坚持北上和南下分裂阶段", "发展巩固和南下受挫阶段", "大会师阶段"]
+        generic_topics = ["会议", "战役", "战斗", "会师", "决策", "行军", "整编", "谈判"]
+
+        if len(wrong_pool) >= 3:
+            wrong_options = random.sample(wrong_pool, 3)
+        else:
+            wrong_options = list(wrong_pool)
+            extras_pool = [x for x in generic_stages + generic_topics if x != correct_option and x not in wrong_options]
+            random.shuffle(extras_pool)
+            wrong_options.extend(extras_pool[:3 - len(wrong_options)])
+
+        options = [correct_option] + wrong_options
         random.shuffle(options)
+
+        correct_answer = options.index(correct_option)
 
         return {
             "question": question_text,
