@@ -59,9 +59,12 @@ class VectorDatabase:
             "n_results": n_results
         }
 
-        # 添加过滤条件
+        # 添加过滤条件（ChromaDB多条件需用$and包装）
         if where:
-            query_params["where"] = where
+            if len(where) > 1:
+                query_params["where"] = {"$and": [{k: v} for k, v in where.items()]}
+            else:
+                query_params["where"] = where
 
         # 执行搜索
         results = self.collection.query(**query_params)

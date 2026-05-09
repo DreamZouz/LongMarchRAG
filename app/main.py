@@ -1,10 +1,14 @@
 import sys
+from pathlib import Path
 from PyQt5.QtWidgets import QApplication
+from PyQt5.QtCore import Qt
+from PyQt5.QtGui import QIcon
 from app.gui.main_window import MainWindow
 from app.gui.qa_widget import QAWidget
 from app.gui.quiz_widget import QuizWidget
 from app.gui.search_widget import SearchWidget
 from app.gui.stats_widget import StatsWidget
+from app.gui.theme import apply_theme
 from app.models.database import VectorDatabase, LearningDatabase
 from app.core.retriever import Retriever
 from app.core.generator import AnswerGenerator
@@ -37,7 +41,10 @@ class LongMarchApp:
 
     def run(self):
         """运行应用"""
+        QApplication.setAttribute(Qt.AA_EnableHighDpiScaling, True)
         app = QApplication(sys.argv)
+        app.setWindowIcon(QIcon(str(Path(__file__).parent / "gui" / "logo.png")))
+        apply_theme(app)
 
         qa_widget = QAWidget(self.retriever, self.generator, self.learning_db)
         quiz_widget = QuizWidget(self.db, self.learning_db)

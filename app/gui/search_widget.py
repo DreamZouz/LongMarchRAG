@@ -1,8 +1,12 @@
-from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QTextEdit,
+from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout,
                              QLineEdit, QPushButton, QLabel, QComboBox,
-                             QGroupBox, QListWidget, QListWidgetItem, QSplitter)
+                             QGroupBox, QListWidget, QListWidgetItem, QSplitter,
+                             QTextBrowser)
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QFont
+
+from app.utils.markdown_renderer import md_to_html
+
 
 class SearchWidget(QWidget):
     """检索界面"""
@@ -15,6 +19,7 @@ class SearchWidget(QWidget):
     def _init_ui(self):
         """初始化UI"""
         layout = QVBoxLayout(self)
+        layout.setSpacing(8)
 
         # 搜索区域
         search_group = QGroupBox("搜索")
@@ -24,10 +29,12 @@ class SearchWidget(QWidget):
         self.search_input = QLineEdit()
         self.search_input.setPlaceholderText("输入关键词搜索...")
         self.search_input.returnPressed.connect(self._on_search)
+        self.search_input.setMinimumHeight(36)
         input_layout.addWidget(self.search_input)
 
         self.search_button = QPushButton("搜索")
         self.search_button.clicked.connect(self._on_search)
+        self.search_button.setMinimumHeight(36)
         input_layout.addWidget(self.search_button)
 
         search_layout.addLayout(input_layout)
@@ -60,6 +67,7 @@ class SearchWidget(QWidget):
             "行军"
         ])
         filter_layout.addWidget(self.topic_combo)
+        filter_layout.addStretch()
 
         search_layout.addLayout(filter_layout)
         search_group.setLayout(search_layout)
@@ -69,19 +77,23 @@ class SearchWidget(QWidget):
         splitter = QSplitter(Qt.Horizontal)
 
         self.result_list = QListWidget()
+        self.result_list.setFont(QFont("Microsoft YaHei", 18))
+        self.result_list.setMinimumWidth(250)
         self.result_list.currentItemChanged.connect(self._on_item_selected)
         splitter.addWidget(self.result_list)
 
-        self.detail_display = QTextEdit()
-        self.detail_display.setReadOnly(True)
-        self.detail_display.setFont(QFont("Microsoft YaHei", 11))
+        self.detail_display = QTextBrowser()
+        self.detail_display.setOpenExternalLinks(False)
+        self.detail_display.setFont(QFont("Microsoft YaHei", 18))
+        self.detail_display.setPlaceholderText("选择左侧条目查看详情")
         splitter.addWidget(self.detail_display)
 
         splitter.setSizes([300, 500])
-        layout.addWidget(splitter)
+        layout.addWidget(splitter, stretch=1)
 
         # 状态栏
         self.status_label = QLabel("就绪")
+        self.status_label.setStyleSheet("color: #64748B; font-size: 14px;")
         layout.addWidget(self.status_label)
 
     def _on_search(self):
@@ -115,7 +127,7 @@ class SearchWidget(QWidget):
 
         self.status_label.setText(f"找到 {len(results)} 条结果")
 
-        for i, result in enumerate(results):
+        for result in results:
             content = result["content"]
             metadata = result.get("metadata", {})
             stage = metadata.get("stage", "")
@@ -136,19 +148,45 @@ class SearchWidget(QWidget):
             content = result["content"]
             metadata = result.get("metadata", {})
 
-            # people may be stored as a comma-separated string or a list
             people_raw = metadata.get("people", "")
             if isinstance(people_raw, list):
                 people_str = ", ".join(people_raw)
             else:
-                people_str = str(people_raw)
+                people_str = str(people_raw) if people_raw else "未知"
 
-            detail = f"内容：\n{content}\n\n"
-            detail += f"阶段：{metadata.get('stage', '未知')}\n"
-            detail += f"主题：{metadata.get('topic', '未知')}\n"
-            detail += f"人物：{people_str}\n"
-            detail += f"时间：{metadata.get('time_range', '未知')}\n"
-            detail += f"地点：{metadata.get('location', '未知')}\n"
-            detail += f"来源：{metadata.get('source', '未知')}\n"
+            stage = metadata.get("stage", "未知")
+            topic = metadata.get("topic", "未知")
+            time_range = metadata.get("time_range", "未知")
+            location = metadata.get("location", "未知")
+            source = metadata.get("source", "未知")
 
-            self.detail_display.setText(detail)
+            # 构建HTML详情
+            html = f"""
+            <div style="font-family:'Microsoft YaHei','微软雅黑';font-size:22px;line-height:2;color:#1E293B;">
+                <div style="background:#F8FAFC;border-radius:8px;padding:14px 18px;margin-bottom:14px;">
+                    <div style="display:inline-block;background:#2563EB;color:#fff;padding:5px 16px;
+                                border-radius:4px;font-size:20px;margin-right:8px;">{stage}</div>
+                    <div style="display:inline-block;background:#DBEAFE;color:#1E40AF;padding:5px 16px;
+                                border-radius:4px;font-size:20px;">{topic}</div>
+                </div>
+                <div style="margin-bottom:14px;padding:18px;background:#FFFFFF;border:1px solid #E2E8F0;
+                            border-radius:8px;">
+                    {md_to_html(content)}
+                </div>
+                <table style="width:100%;border-collapse:collapse;font-size:20px;">
+                    <tr><td style="padding:12px 18px;background:#F1F5F9;color:#64748B;width:60px;
+                                   border:1px solid #E2E8F0;font-family:'KaiTi','楷体',serif;font-weight:600;">人物</td>
+                        <td style="padding:12px 18px;border:1px solid #E2E8F0;">{people_str}</td></tr>
+                    <tr><td style="padding:12px 18px;background:#F1F5F9;color:#64748B;border:1px solid #E2E8F0;
+                                   font-family:'KaiTi','楷体',serif;font-weight:600;">时间</td>
+                        <td style="padding:12px 18px;border:1px solid #E2E8F0;">{time_range}</td></tr>
+                    <tr><td style="padding:12px 18px;background:#F1F5F9;color:#64748B;border:1px solid #E2E8F0;
+                                   font-family:'KaiTi','楷体',serif;font-weight:600;">地点</td>
+                        <td style="padding:12px 18px;border:1px solid #E2E8F0;">{location}</td></tr>
+                    <tr><td style="padding:12px 18px;background:#F1F5F9;color:#64748B;border:1px solid #E2E8F0;
+                                   font-family:'KaiTi','楷体',serif;font-weight:600;">来源</td>
+                        <td style="padding:12px 18px;border:1px solid #E2E8F0;">{source}</td></tr>
+                </table>
+            </div>
+            """
+            self.detail_display.setHtml(html)

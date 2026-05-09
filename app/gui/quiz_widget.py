@@ -5,6 +5,7 @@ from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                              QLineEdit, QTextEdit)
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QFont
+from app.gui.theme import get_body_font, get_heading_font
 
 from app.core.question_bank import QuestionBank
 from app.core.essay_scorer import EssayScorer
@@ -75,7 +76,7 @@ class QuizWidget(QWidget):
 
         # 阶段标签
         self.phase_label = QLabel("")
-        self.phase_label.setFont(QFont("Microsoft YaHei", 11))
+        self.phase_label.setFont(get_heading_font(15))
         self.phase_label.setVisible(False)
         layout.addWidget(self.phase_label)
 
@@ -84,7 +85,7 @@ class QuizWidget(QWidget):
         self.question_layout = QVBoxLayout()
 
         self.question_label = QLabel("")
-        self.question_label.setFont(QFont("Microsoft YaHei", 12))
+        self.question_label.setFont(get_body_font(16))
         self.question_label.setWordWrap(True)
         self.question_layout.addWidget(self.question_label)
 
@@ -96,7 +97,7 @@ class QuizWidget(QWidget):
         self.choice_buttons = []
         for i in range(4):
             btn = QRadioButton("")
-            btn.setFont(QFont("Microsoft YaHei", 11))
+            btn.setFont(get_body_font(15))
             self.choice_group.addButton(btn, i)
             self.choice_layout.addWidget(btn)
             self.choice_buttons.append(btn)
@@ -109,7 +110,7 @@ class QuizWidget(QWidget):
         fill_layout.setContentsMargins(0, 0, 0, 0)
         fill_layout.addWidget(QLabel("请填写答案："))
         self.fill_input = QLineEdit()
-        self.fill_input.setFont(QFont("Microsoft YaHei", 11))
+        self.fill_input.setFont(get_body_font(15))
         fill_layout.addWidget(self.fill_input)
         self.fill_widget.setVisible(False)
         self.question_layout.addWidget(self.fill_widget)
@@ -120,7 +121,7 @@ class QuizWidget(QWidget):
         essay_layout.setContentsMargins(0, 0, 0, 0)
         essay_layout.addWidget(QLabel("请作答："))
         self.essay_input = QTextEdit()
-        self.essay_input.setFont(QFont("Microsoft YaHei", 11))
+        self.essay_input.setFont(get_body_font(15))
         self.essay_input.setMinimumHeight(120)
         essay_layout.addWidget(self.essay_input)
         self.essay_widget.setVisible(False)
@@ -128,7 +129,7 @@ class QuizWidget(QWidget):
 
         # --- Feedback label ---
         self.feedback_label = QLabel("")
-        self.feedback_label.setFont(QFont("Microsoft YaHei", 11))
+        self.feedback_label.setFont(get_body_font(15))
         self.feedback_label.setWordWrap(True)
         self.feedback_label.setStyleSheet("color: #333; background-color: #f5f5dc; padding: 8px; border-radius: 4px;")
         self.feedback_label.setVisible(False)
@@ -158,12 +159,12 @@ class QuizWidget(QWidget):
         self.result_layout = QVBoxLayout()
 
         self.result_label = QLabel("")
-        self.result_label.setFont(QFont("Microsoft YaHei", 14))
+        self.result_label.setFont(get_heading_font(18))
         self.result_label.setAlignment(Qt.AlignCenter)
         self.result_layout.addWidget(self.result_label)
 
         self.detail_label = QLabel("")
-        self.detail_label.setFont(QFont("Microsoft YaHei", 11))
+        self.detail_label.setFont(get_body_font(14))
         self.detail_label.setWordWrap(True)
         self.result_layout.addWidget(self.detail_label)
 
