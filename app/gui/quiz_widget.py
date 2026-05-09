@@ -43,10 +43,23 @@ class QuizWidget(QWidget):
         settings_group = QGroupBox("测验设置")
         settings_layout = QHBoxLayout()
 
-        settings_layout.addWidget(QLabel("客观题数量:"))
-        self.count_combo = QComboBox()
-        self.count_combo.addItems(["5题", "10题", "15题"])
-        settings_layout.addWidget(self.count_combo)
+        settings_layout.addWidget(QLabel("选择题:"))
+        self.choice_count_combo = QComboBox()
+        self.choice_count_combo.addItems(["0题", "3题", "5题", "8题", "10题"])
+        self.choice_count_combo.setCurrentText("5题")
+        settings_layout.addWidget(self.choice_count_combo)
+
+        settings_layout.addWidget(QLabel("判断题:"))
+        self.tf_count_combo = QComboBox()
+        self.tf_count_combo.addItems(["0题", "3题", "5题", "7题"])
+        self.tf_count_combo.setCurrentText("5题")
+        settings_layout.addWidget(self.tf_count_combo)
+
+        settings_layout.addWidget(QLabel("简答题:"))
+        self.essay_count_combo = QComboBox()
+        self.essay_count_combo.addItems(["0题", "1题", "2题", "3题", "5题"])
+        self.essay_count_combo.setCurrentText("2题")
+        settings_layout.addWidget(self.essay_count_combo)
 
         self.start_button = QPushButton("开始测验")
         self.start_button.clicked.connect(self._on_start)
@@ -164,11 +177,21 @@ class QuizWidget(QWidget):
 
     def _on_start(self):
         """开始测验"""
-        count_text = self.count_combo.currentText()
-        objective_count = int(count_text.replace("题", ""))
+        choice_count = int(self.choice_count_combo.currentText().replace("题", ""))
+        tf_count = int(self.tf_count_combo.currentText().replace("题", ""))
+        essay_count = int(self.essay_count_combo.currentText().replace("题", ""))
 
-        self.objective_questions = self.question_bank.get_random_objective(objective_count)
-        self.essay_questions = self.question_bank.get_random_essay(5)
+        # 选择题 + 填空题（都属于客观选择类）
+        choice_qs = self.question_bank.get_random_by_type("choice", choice_count)
+        fill_qs = self.question_bank.get_random_by_type("fill", choice_count)
+        self.objective_questions = choice_qs + fill_qs
+        random.shuffle(self.objective_questions)
+
+        # 判断题单独抽取
+        tf_qs = self.question_bank.get_random_by_type("truefalse", tf_count)
+        self.objective_questions += tf_qs
+
+        self.essay_questions = self.question_bank.get_random_by_type("essay", essay_count)
 
         if not self.objective_questions and not self.essay_questions:
             QMessageBox.warning(self, "提示", "题库为空，请先添加题目")
