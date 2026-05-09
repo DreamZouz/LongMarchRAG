@@ -21,7 +21,7 @@ EMBEDDING_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
 
 # 检索配置
 TOP_K = 5
-SIMILARITY_THRESHOLD = 0.7
+SIMILARITY_THRESHOLD = 0.3
 
 # LLM配置
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "none")  # openai / anthropic / none
