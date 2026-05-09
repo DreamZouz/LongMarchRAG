@@ -51,6 +51,13 @@ def test_chunk_metadata():
     metadata = chunks[0]["metadata"]
     assert "stage" in metadata
     assert "source" in metadata
+    assert "header" in metadata
+    assert "sub_header" in metadata
+    assert "topic" in metadata
+    assert "people" in metadata
+    assert "time_range" in metadata
+    assert "location" in metadata
+    assert "keywords" in metadata
 
 
 def test_extract_people():

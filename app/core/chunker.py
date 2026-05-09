@@ -20,7 +20,7 @@ class DocumentChunker:
             "肖克", "张子意", "李达", "程子华", "郑位三", "刘湘",
             "陈济棠", "何键", "白崇禧", "李宗仁", "蒋介石", "张学良",
             "杨虎城", "王家烈", "孙渡", "郭勋祺", "小叶丹", "刘建绪",
-            "廖磊", "胡宗南", "薛岳", "刘湘", "潘汉年", "何长工"
+            "廖磊", "胡宗南", "薛岳", "潘汉年", "何长工"
         ]
 
     def chunk_document(self, text: str, source: str = "知识库文档汇总版.md") -> List[Dict[str, Any]]:
@@ -64,7 +64,7 @@ class DocumentChunker:
                     metadata = self._extract_metadata(content, header, sub_header, source)
 
                     # 如果内容太长，进一步分块
-                    if len(content) > self.chunk_size * 4:  # 约2000字符
+                    if len(content) > self.chunk_size:
                         sub_chunks = self._split_long_content(content, metadata)
                         chunks.extend(sub_chunks)
                     else:
@@ -194,6 +194,7 @@ class DocumentChunker:
         sentences = re.split(r'[。！？]', content)
         current_chunk = ""
         chunk_index = 0
+        overlap_text = ""
 
         for sentence in sentences:
             if not sentence.strip():
@@ -208,7 +209,9 @@ class DocumentChunker:
                         "metadata": chunk_metadata
                     })
                     chunk_index += 1
-                current_chunk = sentence
+                    # 保留上一个块末尾的overlap字符作为下一个块的开头
+                    overlap_text = current_chunk[-self.overlap:] if len(current_chunk) > self.overlap else current_chunk
+                current_chunk = overlap_text + sentence
             else:
                 current_chunk += sentence + "。"
 
