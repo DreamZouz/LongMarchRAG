@@ -1,21 +1,38 @@
 import random
 from PyQt5.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QLabel,
                              QPushButton, QRadioButton, QButtonGroup,
-                             QGroupBox, QComboBox, QMessageBox, QProgressBar)
+                             QGroupBox, QComboBox, QMessageBox, QProgressBar,
+                             QLineEdit, QTextEdit)
 from PyQt5.QtCore import Qt
 from PyQt5.QtGui import QFont
 
+from app.core.question_bank import QuestionBank
+from app.core.essay_scorer import EssayScorer
+from config.settings import ROOT_DIR
+
+
 class QuizWidget(QWidget):
-    """测验界面"""
+    """测验界面 - 支持选择题、填空题、判断题、简答题"""
 
     def __init__(self, db, learning_db):
         super().__init__()
         self.db = db
         self.learning_db = learning_db
-        self.questions = []
-        self.current_question = 0
-        self.score = 0
-        self.answers = []
+        self.question_bank = QuestionBank(str(ROOT_DIR / "data" / "question_bank.json"))
+        self.essay_scorer = EssayScorer()
+
+        # Quiz state
+        self.objective_questions = []
+        self.essay_questions = []
+        self.phase = "idle"  # "idle", "objective", "essay", "done"
+        self.current_index = 0
+        self.objective_score = 0  # correct count
+        self.essay_total_score = 0
+        self.essay_count = 0
+        self.objective_answers = []
+        self.essay_answers = []
+        self._answered = False
+
         self._init_ui()
 
     def _init_ui(self):
@@ -26,14 +43,9 @@ class QuizWidget(QWidget):
         settings_group = QGroupBox("测验设置")
         settings_layout = QHBoxLayout()
 
-        settings_layout.addWidget(QLabel("测验类型:"))
-        self.type_combo = QComboBox()
-        self.type_combo.addItems(["随机测验", "按阶段测验", "按主题测验"])
-        settings_layout.addWidget(self.type_combo)
-
-        settings_layout.addWidget(QLabel("题目数量:"))
+        settings_layout.addWidget(QLabel("客观题数量:"))
         self.count_combo = QComboBox()
-        self.count_combo.addItems(["5题", "10题", "15题", "20题"])
+        self.count_combo.addItems(["5题", "10题", "15题"])
         settings_layout.addWidget(self.count_combo)
 
         self.start_button = QPushButton("开始测验")
@@ -48,6 +60,12 @@ class QuizWidget(QWidget):
         self.progress_bar.setVisible(False)
         layout.addWidget(self.progress_bar)
 
+        # 阶段标签
+        self.phase_label = QLabel("")
+        self.phase_label.setFont(QFont("Microsoft YaHei", 11))
+        self.phase_label.setVisible(False)
+        layout.addWidget(self.phase_label)
+
         # 题目显示区域
         self.question_group = QGroupBox("题目")
         self.question_layout = QVBoxLayout()
@@ -57,14 +75,51 @@ class QuizWidget(QWidget):
         self.question_label.setWordWrap(True)
         self.question_layout.addWidget(self.question_label)
 
-        self.option_group = QButtonGroup()
-        self.option_buttons = []
+        # --- Choice radio buttons (for choice / truefalse) ---
+        self.choice_widget = QWidget()
+        self.choice_layout = QVBoxLayout(self.choice_widget)
+        self.choice_layout.setContentsMargins(0, 0, 0, 0)
+        self.choice_group = QButtonGroup()
+        self.choice_buttons = []
         for i in range(4):
             btn = QRadioButton("")
             btn.setFont(QFont("Microsoft YaHei", 11))
-            self.option_group.addButton(btn, i)
-            self.question_layout.addWidget(btn)
-            self.option_buttons.append(btn)
+            self.choice_group.addButton(btn, i)
+            self.choice_layout.addWidget(btn)
+            self.choice_buttons.append(btn)
+        self.choice_widget.setVisible(False)
+        self.question_layout.addWidget(self.choice_widget)
+
+        # --- Fill input ---
+        self.fill_widget = QWidget()
+        fill_layout = QVBoxLayout(self.fill_widget)
+        fill_layout.setContentsMargins(0, 0, 0, 0)
+        fill_layout.addWidget(QLabel("请填写答案："))
+        self.fill_input = QLineEdit()
+        self.fill_input.setFont(QFont("Microsoft YaHei", 11))
+        fill_layout.addWidget(self.fill_input)
+        self.fill_widget.setVisible(False)
+        self.question_layout.addWidget(self.fill_widget)
+
+        # --- Essay input ---
+        self.essay_widget = QWidget()
+        essay_layout = QVBoxLayout(self.essay_widget)
+        essay_layout.setContentsMargins(0, 0, 0, 0)
+        essay_layout.addWidget(QLabel("请作答："))
+        self.essay_input = QTextEdit()
+        self.essay_input.setFont(QFont("Microsoft YaHei", 11))
+        self.essay_input.setMinimumHeight(120)
+        essay_layout.addWidget(self.essay_input)
+        self.essay_widget.setVisible(False)
+        self.question_layout.addWidget(self.essay_widget)
+
+        # --- Feedback label ---
+        self.feedback_label = QLabel("")
+        self.feedback_label.setFont(QFont("Microsoft YaHei", 11))
+        self.feedback_label.setWordWrap(True)
+        self.feedback_label.setStyleSheet("color: #333; background-color: #f5f5dc; padding: 8px; border-radius: 4px;")
+        self.feedback_label.setVisible(False)
+        self.question_layout.addWidget(self.feedback_label)
 
         self.question_group.setLayout(self.question_layout)
         self.question_group.setVisible(False)
@@ -105,191 +160,327 @@ class QuizWidget(QWidget):
 
         layout.addStretch()
 
+    # ---- Quiz flow ----
+
     def _on_start(self):
         """开始测验"""
         count_text = self.count_combo.currentText()
-        count = int(count_text.replace("题", ""))
+        objective_count = int(count_text.replace("题", ""))
 
-        self.questions = self._generate_questions(count)
+        self.objective_questions = self.question_bank.get_random_objective(objective_count)
+        self.essay_questions = self.question_bank.get_random_essay(5)
 
-        if not self.questions:
-            QMessageBox.warning(self, "提示", "没有足够的题目，请先加载知识库")
+        if not self.objective_questions and not self.essay_questions:
+            QMessageBox.warning(self, "提示", "题库为空，请先添加题目")
             return
 
-        self.current_question = 0
-        self.score = 0
-        self.answers = []
+        # Reset state
+        self.phase = "objective" if self.objective_questions else "essay"
+        self.current_index = 0
+        self.objective_score = 0
+        self.essay_total_score = 0
+        self.essay_count = 0
+        self.objective_answers = []
+        self.essay_answers = []
+        self._answered = False
 
-        self.progress_bar.setMaximum(len(self.questions))
+        total = len(self.objective_questions) + len(self.essay_questions)
+        self.progress_bar.setMaximum(total)
         self.progress_bar.setValue(0)
         self.progress_bar.setVisible(True)
 
-        self._show_question()
-
         self.start_button.setEnabled(False)
-        self.question_group.setVisible(True)
-        self.submit_button.setVisible(True)
         self.result_group.setVisible(False)
+        self.question_group.setVisible(True)
 
-    def _generate_questions(self, count):
-        """生成题目"""
-        all_docs = self.db.collection.get()
+        self._show_current_question()
 
-        if not all_docs or not all_docs["documents"]:
-            return []
-
-        documents = all_docs["documents"]
-        metadatas = all_docs["metadatas"]
-
-        doc_meta_pairs = list(zip(documents, metadatas))
-
-        quiz_type = self.type_combo.currentText()
-        if quiz_type == "按阶段测验":
-            stages = list({m.get("stage", "") for m in metadatas if m.get("stage")})
-            if stages:
-                selected_stage = random.choice(stages)
-                doc_meta_pairs = [(d, m) for d, m in doc_meta_pairs if m.get("stage") == selected_stage]
-        elif quiz_type == "按主题测验":
-            topics = list({m.get("topic", "") for m in metadatas if m.get("topic")})
-            if topics:
-                selected_topic = random.choice(topics)
-                doc_meta_pairs = [(d, m) for d, m in doc_meta_pairs if m.get("topic") == selected_topic]
-
-        random.shuffle(doc_meta_pairs)
-
-        # Collect all unique stages and topics from the full dataset for generating wrong options
-        all_stages = list({m.get("stage", "") for m in metadatas if m.get("stage")})
-        all_topics = list({m.get("topic", "") for m in metadatas if m.get("topic")})
-
-        questions = []
-        for doc, meta in doc_meta_pairs[:count]:
-            question = self._create_question(doc, meta, all_stages, all_topics)
-            if question:
-                questions.append(question)
-
-        return questions
-
-    def _create_question(self, document, metadata, all_stages, all_topics):
-        """从文档创建题目"""
-        content = document[:200]
-
-        stage = metadata.get("stage", "")
-        topic = metadata.get("topic", "")
-
-        # Determine question type based on available metadata
-        if stage and stage != "未分类":
-            question_text = f"根据以下内容回答问题：\n{content}\n\n这段内容属于长征的哪个阶段？"
-            correct_option = stage
-            wrong_pool = [s for s in all_stages if s != stage]
-        elif topic and topic != "其他":
-            question_text = f"根据以下内容回答问题：\n{content}\n\n这段内容的主题是什么？"
-            correct_option = topic
-            wrong_pool = [t for t in all_topics if t != topic]
-        else:
-            # Fallback: use header/sub_header
-            question_text = f"根据以下内容回答问题：\n{content}\n\n这段内容主要描述了什么？"
-            correct_option = metadata.get("sub_header", "") or metadata.get("header", "未知")
-            wrong_pool = []
-
-        # Build options: 1 correct + 3 wrong
-        # Prefer metadata-sourced wrong options; pad with generic ones if needed
-        generic_stages = ["长征准备阶段", "长征失利阶段", "长征转折阶段",
-                          "坚持北上和南下分裂阶段", "发展巩固和南下受挫阶段", "大会师阶段"]
-        generic_topics = ["会议", "战役", "战斗", "会师", "决策", "行军", "整编", "谈判"]
-
-        if len(wrong_pool) >= 3:
-            wrong_options = random.sample(wrong_pool, 3)
-        else:
-            wrong_options = list(wrong_pool)
-            extras_pool = [x for x in generic_stages + generic_topics if x != correct_option and x not in wrong_options]
-            random.shuffle(extras_pool)
-            wrong_options.extend(extras_pool[:3 - len(wrong_options)])
-
-        options = [correct_option] + wrong_options
-        random.shuffle(options)
-
-        correct_answer = options.index(correct_option)
-
-        return {
-            "question": question_text,
-            "options": options,
-            "correct": correct_answer,
-            "document": document,
-            "metadata": metadata
-        }
-
-    def _show_question(self):
+    def _show_current_question(self):
         """显示当前题目"""
-        if self.current_question >= len(self.questions):
+        if self.phase == "objective":
+            if self.current_index >= len(self.objective_questions):
+                # Transition to essay phase
+                if self.essay_questions:
+                    self.phase = "essay"
+                    self.current_index = 0
+                    self._show_current_question()
+                    return
+                else:
+                    self._show_result()
+                    return
+            self._show_objective_question()
+        elif self.phase == "essay":
+            if self.current_index >= len(self.essay_questions):
+                self._show_result()
+                return
+            self._show_essay_question()
+        else:
             self._show_result()
-            return
 
-        question = self.questions[self.current_question]
+    def _show_objective_question(self):
+        """显示客观题（选择/填空/判断）"""
+        q = self.objective_questions[self.current_index]
+        qtype = q["type"]
+        self._answered = False
 
-        self.progress_bar.setValue(self.current_question)
+        # Phase label
+        total_obj = len(self.objective_questions)
+        self.phase_label.setText(f"客观题  第 {self.current_index + 1}/{total_obj} 题")
+        self.phase_label.setVisible(True)
 
-        self.question_label.setText(question["question"])
+        # Question text
+        type_tag = {"choice": "（选择）", "fill": "（填空）", "truefalse": "（判断）"}.get(qtype, "")
+        self.question_label.setText(f"{type_tag} {q['question']}")
 
-        for i, btn in enumerate(self.option_buttons):
-            btn.setText(question["options"][i])
-            btn.setChecked(False)
+        # Hide all input widgets first
+        self.choice_widget.setVisible(False)
+        self.fill_widget.setVisible(False)
+        self.essay_widget.setVisible(False)
+        self.feedback_label.setVisible(False)
 
+        # Reset and show appropriate input
+        if qtype == "choice":
+            self._setup_choice(q)
+        elif qtype == "fill":
+            self._setup_fill()
+        elif qtype == "truefalse":
+            self._setup_truefalse()
+
+        self.submit_button.setVisible(True)
         self.submit_button.setEnabled(True)
         self.next_button.setVisible(False)
 
+        self.progress_bar.setValue(self.current_index)
+
+    def _setup_choice(self, q):
+        """设置选择题界面"""
+        options = q.get("options", [])
+        for i, btn in enumerate(self.choice_buttons):
+            if i < len(options):
+                btn.setText(options[i])
+                btn.setVisible(True)
+            else:
+                btn.setText("")
+                btn.setVisible(False)
+            btn.setChecked(False)
+        self.choice_widget.setVisible(True)
+
+    def _setup_fill(self):
+        """设置填空题界面"""
+        self.fill_input.clear()
+        self.fill_widget.setVisible(True)
+
+    def _setup_truefalse(self):
+        """设置判断题界面"""
+        for i, btn in enumerate(self.choice_buttons):
+            if i == 0:
+                btn.setText("正确")
+                btn.setVisible(True)
+            elif i == 1:
+                btn.setText("错误")
+                btn.setVisible(True)
+            else:
+                btn.setText("")
+                btn.setVisible(False)
+            btn.setChecked(False)
+        self.choice_widget.setVisible(True)
+
+    def _show_essay_question(self):
+        """显示简答题"""
+        q = self.essay_questions[self.current_index]
+        self._answered = False
+
+        total_essay = len(self.essay_questions)
+        self.phase_label.setText(f"简答题  第 {self.current_index + 1}/{total_essay} 题")
+        self.phase_label.setVisible(True)
+
+        self.question_label.setText(f"（简答） {q['question']}")
+
+        # Hide other inputs, show essay
+        self.choice_widget.setVisible(False)
+        self.fill_widget.setVisible(False)
+        self.essay_widget.setVisible(True)
+        self.essay_input.clear()
+        self.feedback_label.setVisible(False)
+
+        self.submit_button.setVisible(True)
+        self.submit_button.setEnabled(True)
+        self.next_button.setVisible(False)
+
+        base = len(self.objective_questions)
+        self.progress_bar.setValue(base + self.current_index)
+
     def _on_submit(self):
         """提交答案"""
-        selected = self.option_group.checkedId()
-        if selected == -1:
-            QMessageBox.warning(self, "提示", "请选择答案")
+        if self._answered:
             return
 
-        question = self.questions[self.current_question]
-        is_correct = (selected == question["correct"])
+        if self.phase == "objective":
+            self._submit_objective()
+        elif self.phase == "essay":
+            self._submit_essay()
+
+    def _submit_objective(self):
+        """提交客观题答案"""
+        q = self.objective_questions[self.current_index]
+        qtype = q["type"]
+        correct_answer = q["answer"]
+        explanation = q.get("explanation", "")
+
+        if qtype == "choice":
+            selected = self.choice_group.checkedId()
+            if selected == -1:
+                QMessageBox.warning(self, "提示", "请选择答案")
+                return
+            is_correct = (selected == correct_answer)
+            selected_text = q["options"][selected] if selected < len(q.get("options", [])) else ""
+            correct_text = q["options"][correct_answer] if isinstance(correct_answer, int) and correct_answer < len(q.get("options", [])) else str(correct_answer)
+
+        elif qtype == "fill":
+            user_text = self.fill_input.text().strip()
+            if not user_text:
+                QMessageBox.warning(self, "提示", "请填写答案")
+                return
+            is_correct = (user_text == str(correct_answer))
+            selected_text = user_text
+            correct_text = str(correct_answer)
+
+        elif qtype == "truefalse":
+            selected = self.choice_group.checkedId()
+            if selected == -1:
+                QMessageBox.warning(self, "提示", "请选择答案")
+                return
+            user_bool = (selected == 0)  # 0=正确(True), 1=错误(False)
+            is_correct = (user_bool == bool(correct_answer))
+            selected_text = "正确" if user_bool else "错误"
+            correct_text = "正确" if bool(correct_answer) else "错误"
+        else:
+            return
 
         if is_correct:
-            self.score += 1
-            QMessageBox.information(self, "结果", "回答正确！")
+            self.objective_score += 1
+            feedback = f"回答正确！"
         else:
-            correct_option = question["options"][question["correct"]]
-            QMessageBox.information(self, "结果", f"回答错误！正确答案是：{correct_option}")
+            feedback = f"回答错误！正确答案是：{correct_text}"
 
-        self.answers.append({
-            "question": question["question"],
-            "selected": selected,
-            "correct": question["correct"],
+        if explanation:
+            feedback += f"\n\n解析：{explanation}"
+
+        self._answered = True
+        self.feedback_label.setText(feedback)
+        self.feedback_label.setVisible(True)
+        self.feedback_label.setStyleSheet(
+            "color: #333; background-color: #d4edda; padding: 8px; border-radius: 4px;" if is_correct
+            else "color: #333; background-color: #f8d7da; padding: 8px; border-radius: 4px;"
+        )
+
+        self.objective_answers.append({
+            "question": q["question"],
+            "type": qtype,
+            "selected": selected_text,
+            "correct": correct_text,
             "is_correct": is_correct
         })
 
         self.submit_button.setEnabled(False)
         self.next_button.setVisible(True)
 
+    def _submit_essay(self):
+        """提交简答题答案"""
+        user_text = self.essay_input.toPlainText().strip()
+        if not user_text:
+            QMessageBox.warning(self, "提示", "请作答后再提交")
+            return
+
+        q = self.essay_questions[self.current_index]
+        self._answered = True
+
+        # Disable input while scoring
+        self.submit_button.setEnabled(False)
+        self.essay_input.setReadOnly(True)
+
+        # Score with EssayScorer
+        result = self.essay_scorer.score_answer(
+            question=q["question"],
+            user_answer=user_text,
+            reference=q.get("reference_answer", "")
+        )
+
+        score = result.get("score", 0)
+        feedback = result.get("feedback", "")
+        ref_answer = result.get("reference_answer", "")
+
+        self.essay_total_score += score
+        self.essay_count += 1
+
+        # Show feedback
+        feedback_text = f"得分：{score}/100\n\n{feedback}"
+        if ref_answer:
+            feedback_text += f"\n\n参考答案：{ref_answer}"
+
+        self.feedback_label.setText(feedback_text)
+        self.feedback_label.setVisible(True)
+
+        self.essay_answers.append({
+            "question": q["question"],
+            "user_answer": user_text,
+            "score": score,
+            "feedback": feedback,
+            "reference": ref_answer
+        })
+
+        self.next_button.setVisible(True)
+
     def _on_next(self):
         """下一题"""
-        self.current_question += 1
-        self._show_question()
+        self.current_index += 1
+        self._show_current_question()
 
     def _show_result(self):
         """显示测验结果"""
+        self.phase = "done"
         self.question_group.setVisible(False)
         self.submit_button.setVisible(False)
         self.next_button.setVisible(False)
+        self.phase_label.setVisible(False)
         self.progress_bar.setVisible(False)
 
-        total = len(self.questions)
-        score = int((self.score / total) * 100) if total > 0 else 0
+        # Calculate scores
+        total_obj = len(self.objective_questions)
+        obj_pct = (self.objective_score / total_obj * 100) if total_obj > 0 else 0
 
-        self.result_label.setText(f"测验完成！\n得分：{score}分")
-        self.detail_label.setText(f"答对：{self.score}/{total}\n正确率：{score}%")
+        avg_essay = (self.essay_total_score / self.essay_count) if self.essay_count > 0 else 0
 
-        self.learning_db.add_quiz_record(
-            quiz_type=self.type_combo.currentText(),
-            total_questions=total,
-            correct_answers=self.score,
-            score=score,
-            details=str(self.answers)
-        )
+        # Weighted: 60% objective + 40% essay
+        final_score = int(obj_pct * 0.6 + avg_essay * 0.4)
+
+        # Build result text
+        lines = [f"测验完成！  最终得分：{final_score}分", ""]
+        if total_obj > 0:
+            lines.append(f"客观题：答对 {self.objective_score}/{total_obj}  得分 {int(obj_pct)}分（权重60%）")
+        if self.essay_count > 0:
+            lines.append(f"简答题：平均 {int(avg_essay)}分（权重40%）")
+        self.result_label.setText("\n".join(lines))
+
+        # Detail
+        detail_lines = []
+        for i, ans in enumerate(self.objective_answers):
+            tag = "V" if ans["is_correct"] else "X"
+            detail_lines.append(f"[{tag}] {ans['type']} - {ans['question'][:40]}...")
+        for i, ans in enumerate(self.essay_answers):
+            detail_lines.append(f"[简答] {ans['question'][:40]}... -> {ans['score']}分")
+        self.detail_label.setText("\n".join(detail_lines) if detail_lines else "无详细记录")
 
         self.result_group.setVisible(True)
-
         self.start_button.setEnabled(True)
+
+        # Save to database
+        total_questions = total_obj + self.essay_count
+        details = str(self.objective_answers + self.essay_answers)
+        self.learning_db.add_quiz_record(
+            quiz_type="综合测验",
+            total_questions=total_questions,
+            correct_answers=self.objective_score,
+            score=final_score,
+            details=details
+        )
