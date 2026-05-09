@@ -22,8 +22,18 @@ class VectorDatabase:
             metadata={"hnsw:space": "cosine"}
         )
 
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.close()
+        return False
+
     def add_documents(self, documents: List[str], metadatas: List[Dict[str, Any]], ids: List[str]):
         """添加文档到数据库"""
+        assert len(documents) == len(metadatas) == len(ids), (
+            f"Length mismatch: documents={len(documents)}, metadatas={len(metadatas)}, ids={len(ids)}"
+        )
         # 生成嵌入向量
         embeddings = self.embedding_model.encode(documents)
 
@@ -35,7 +45,7 @@ class VectorDatabase:
             ids=ids
         )
 
-    def search(self, query: str, n_results: int = 5, where: Optional[Dict] = None) -> List[Dict[str, Any]]:
+    def search(self, query: str, n_results: int = 5, where: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
         """搜索相似文档"""
         # 生成查询向量
         query_embedding = self.embedding_model.encode_single(query)
