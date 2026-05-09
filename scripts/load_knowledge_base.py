@@ -84,4 +84,8 @@ def load_knowledge_base():
 
 
 if __name__ == "__main__":
-    load_knowledge_base()
+    try:
+        load_knowledge_base()
+    except Exception as e:
+        print(f"\n加载失败: {e}", file=sys.stderr)
+        sys.exit(1)
