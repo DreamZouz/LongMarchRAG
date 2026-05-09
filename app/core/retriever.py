@@ -29,6 +29,8 @@ class Retriever:
             results = [r for r in results if people in r.get("metadata", {}).get("people", [])]
 
         # 过滤低相似度结果
+        # 注：此处假设 ChromaDB 返回的是余弦距离（cosine distance），
+        # 相似度 = 1 - distance，因此阈值比较适用于余弦度量。
         filtered_results = [
             r for r in results
             if (1 - r.get("distance", 1)) >= SIMILARITY_THRESHOLD
@@ -36,14 +38,17 @@ class Retriever:
 
         return filtered_results
 
-    def retrieve_by_stage(self, stage: str, n_results: int = TOP_K) -> List[Dict[str, Any]]:
-        """按阶段检索"""
-        return self.retrieve("", n_results=n_results, stage=stage)
+    def retrieve_by_stage(self, stage: str, n_results: int = TOP_K,
+                          query: str = "") -> List[Dict[str, Any]]:
+        """按阶段检索，可选传入 query 进行语义搜索"""
+        return self.retrieve(query, n_results=n_results, stage=stage)
 
-    def retrieve_by_topic(self, topic: str, n_results: int = TOP_K) -> List[Dict[str, Any]]:
-        """按主题检索"""
-        return self.retrieve("", n_results=n_results, topic=topic)
+    def retrieve_by_topic(self, topic: str, n_results: int = TOP_K,
+                          query: str = "") -> List[Dict[str, Any]]:
+        """按主题检索，可选传入 query 进行语义搜索"""
+        return self.retrieve(query, n_results=n_results, topic=topic)
 
-    def retrieve_by_people(self, people: str, n_results: int = TOP_K) -> List[Dict[str, Any]]:
-        """按人物检索"""
-        return self.retrieve("", n_results=n_results, people=people)
+    def retrieve_by_people(self, people: str, n_results: int = TOP_K,
+                           query: str = "") -> List[Dict[str, Any]]:
+        """按人物检索，可选传入 query 进行语义搜索"""
+        return self.retrieve(query, n_results=n_results, people=people)
